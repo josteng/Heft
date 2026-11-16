@@ -503,26 +503,23 @@ private struct TableView: View {
     @Environment(\.markdownFontScale) private var fontScale
 
     var body: some View {
-        // Tables are the one block that legitimately exceeds the measure, so
-        // it scrolls inside itself rather than widening the whole column.
-        ScrollView(.horizontal, showsIndicators: false) {
-            Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 8) {
-                GridRow {
-                    ForEach(Array(header.enumerated()), id: \.offset) { index, cell in
-                        cellView(cell, index: index, bold: true)
-                    }
-                }
-                Divider()
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    GridRow {
-                        ForEach(Array(row.enumerated()), id: \.offset) { index, cell in
-                            cellView(cell, index: index, bold: false)
-                        }
-                    }
+        // Fitted to the width offered, the way the live surface fits them, so
+        // a long cell wraps rather than running off the edge of a slide.
+        let columns = max(header.count, rows.map(\.count).max() ?? 0)
+        TableGridLayout(columns: columns, columnSpacing: 16, rowSpacing: 8) {
+            ForEach(0..<columns, id: \.self) { index in
+                cellView(index < header.count ? header[index] : [], index: index, bold: true)
+            }
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                ForEach(0..<columns, id: \.self) { index in
+                    cellView(index < row.count ? row[index] : [], index: index, bold: false)
                 }
             }
-            .padding(12)
+            // A rule under every row but the last: a wrapped cell otherwise
+            // runs straight into the row below it.
+            ForEach(0..<rows.count, id: \.self) { _ in Divider() }
         }
+        .padding(12)
         .background(Theme.codeBackground.opacity(0.5), in: .rect(cornerRadius: 8))
     }
 
@@ -541,14 +538,101 @@ private struct TableView: View {
             fillWidth: false,
             fontScale: fontScale
         )
-        .frame(alignment: alignment(index))
+        .layoutValue(key: CellAlignment.self, value: alignments.indices.contains(index) ? alignments[index] : .leading)
+    }
+}
+
+private struct CellAlignment: LayoutValueKey {
+    static let defaultValue: MDColumnAlignment = .leading
+}
+
+/// The cells of a table in row-major order, header first, followed by one
+/// rule per row boundary. Columns take their natural width when it
+/// fits and share the width out by `TableColumnFit` when it does not; each
+/// cell then wraps to its column.
+private struct TableGridLayout: Layout {
+    let columns: Int
+    let columnSpacing: CGFloat
+    let rowSpacing: CGFloat
+
+    private struct Metrics {
+        var widths: [CGFloat] = []
+        var rowHeights: [CGFloat] = []
+        var ruleHeight: CGFloat = 0
+        var size: CGSize = .zero
     }
 
-    private func alignment(_ index: Int) -> Alignment {
-        switch alignments.indices.contains(index) ? alignments[index] : .leading {
-        case .leading: .leading
-        case .center: .center
-        case .trailing: .trailing
+    private func metrics(_ proposal: ProposedViewSize, _ subviews: Subviews) -> Metrics {
+        var metrics = Metrics()
+        // `rows` rows of cells and `rows - 1` rules between them.
+        let rowCount = columns > 0 ? (subviews.count + 1) / (columns + 1) : 0
+        guard rowCount > 0 else { return metrics }
+        let cells = subviews.prefix(rowCount * columns)
+
+        var natural = [CGFloat](repeating: 0, count: columns)
+        for (offset, cell) in cells.enumerated() {
+            natural[offset % columns] = max(
+                natural[offset % columns], ceil(cell.sizeThatFits(.unspecified).width)
+            )
+        }
+        let gaps = columnSpacing * CGFloat(columns - 1)
+        if let offered = proposal.width, offered.isFinite {
+            metrics.widths = TableColumnFit.fit(natural, into: max(0, offered - gaps))
+        } else {
+            metrics.widths = natural
+        }
+
+        metrics.rowHeights = (0..<rowCount).map { row in
+            (0..<columns).map { column in
+                cells[cells.startIndex + row * columns + column]
+                    .sizeThatFits(ProposedViewSize(width: metrics.widths[column], height: nil)).height
+            }.max() ?? 0
+        }
+        metrics.ruleHeight = subviews.last?.sizeThatFits(.unspecified).height ?? 0
+        let width = metrics.widths.reduce(0, +) + gaps
+        let height = metrics.rowHeights.reduce(0, +)
+            + (rowSpacing + metrics.ruleHeight) * CGFloat(rowCount - 1)
+        metrics.size = CGSize(width: width, height: height)
+        return metrics
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        metrics(proposal, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let metrics = metrics(proposal, subviews)
+        let rowCount = metrics.rowHeights.count
+        let cells = subviews.prefix(rowCount * columns)
+        let rules = subviews.dropFirst(rowCount * columns)
+        var y = bounds.minY
+        for (row, height) in metrics.rowHeights.enumerated() {
+            var x = bounds.minX
+            for column in 0..<columns {
+                let cell = cells[cells.startIndex + row * columns + column]
+                let width = metrics.widths[column]
+                let size = cell.sizeThatFits(ProposedViewSize(width: width, height: nil))
+                let slack = max(0, width - size.width)
+                let inset: CGFloat = switch cell[CellAlignment.self] {
+                case .leading: 0
+                case .center: slack / 2
+                case .trailing: slack
+                }
+                cell.place(
+                    at: CGPoint(x: x + inset, y: y),
+                    proposal: ProposedViewSize(width: min(width, size.width), height: height)
+                )
+                x += width + columnSpacing
+            }
+            y += height
+            guard row < rowCount - 1, rules.indices.contains(rules.startIndex + row) else { continue }
+            // Half the gap either side of the rule.
+            y += rowSpacing / 2
+            rules[rules.startIndex + row].place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: metrics.size.width, height: metrics.ruleHeight)
+            )
+            y += metrics.ruleHeight + rowSpacing / 2
         }
     }
 }

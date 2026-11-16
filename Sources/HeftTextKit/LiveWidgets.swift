@@ -437,18 +437,7 @@ struct TableGrid {
             natural[column] = max(natural[column], minimum)
         }
 
-        let total = natural.reduce(0, +)
-        var widths = natural
-        if total > maxWidth, total > 0 {
-            let scale = maxWidth / total
-            // Narrow columns stay legible; the overflow comes off the wide ones.
-            let floorWidth: CGFloat = 64
-            widths = natural.map { max(min($0, floorWidth), $0 * scale) }
-            let corrected = widths.reduce(0, +)
-            if corrected > maxWidth {
-                widths = widths.map { $0 * (maxWidth / corrected) }
-            }
-        }
+        var widths = TableColumnFit.fit(natural, into: maxWidth)
 
         // A second pass over the cells that hold a picture, now that the
         // columns have been measured from the words. The first pass sized them
