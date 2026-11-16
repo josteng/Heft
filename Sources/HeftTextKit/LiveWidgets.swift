@@ -804,6 +804,11 @@ enum CellText {
             baseFont: base,
             drawsWidgets: false
         )
+        // In every cell, the one being typed into as well: Shift-Return there
+        // has to look like a new line as it is made.
+        for tag in CellBreak.ranges(in: storage.string as NSString) {
+            storage.replaceCharacters(in: tag, with: CellBreak.drawn(length: tag.length))
+        }
         // A cell is drawn as attributed text, not as a fragment, so the widget
         // pass that draws pictures everywhere else is switched off here and an
         // embed came out as its filename in blue. An attachment is how a

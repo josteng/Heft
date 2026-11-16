@@ -109,6 +109,11 @@ public enum SpellCheckScope {
                 let span = NSRange(location: tableStart + relative.location, length: relative.length)
                 let source = cell as NSString
                 guard source.length == span.length else { continue }
+                // `<br>` is markup the decorator does not know, and "br" is
+                // not a word.
+                for tag in CellBreak.ranges(in: source) {
+                    ranges.append(NSRange(location: span.location + tag.location, length: tag.length))
+                }
                 for inner in exclusions(for: LiveDecorator.decorations(in: cell), in: source) {
                     ranges.append(NSRange(location: span.location + inner.location, length: inner.length))
                 }

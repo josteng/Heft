@@ -3828,6 +3828,7 @@ final class HeftTextKit2View: NSTextView {
 
     override func deleteForward(_ sender: Any?) {
         if deletionCrossesColonGap(forward: true) { return }
+        if deleteTableCellBreak(forward: true) { return }
         super.deleteForward(sender)
     }
 
@@ -3835,6 +3836,7 @@ final class HeftTextKit2View: NSTextView {
         if deletionCrossesColonGap(forward: false), PropertyListContext.detect(in: string, selection: selectedRange()) == nil {
             return
         }
+        if deleteTableCellBreak(forward: false) { return }
         // Backspace with nothing typed after a list's pills takes the last.
         if let edit = PropertySurface.backspaceRemovingItem(selection: selectedRange(), in: string) {
             apply(edit, named: "Remove Item")
@@ -3878,6 +3880,16 @@ final class HeftTextKit2View: NSTextView {
         setSelectedRange(NSRange(
             location: replaced.location + (substitution.original as NSString).length, length: 0
         ))
+    }
+
+    override func moveLeft(_ sender: Any?) {
+        if stepOverTableCellBreak(forward: false) { return }
+        super.moveLeft(sender)
+    }
+
+    override func moveRight(_ sender: Any?) {
+        if stepOverTableCellBreak(forward: true) { return }
+        super.moveRight(sender)
     }
 
     override func moveUp(_ sender: Any?) {
@@ -4125,6 +4137,7 @@ final class HeftTextKit2View: NSTextView {
         if handlePropertyListReturn() { return }
         // Inside a table, Return means the row below. A literal newline there
         // splits the table in two, which is never what was meant.
+        if returnBreaksPlainly, handleTableLineBreak() { return }
         if handleTableReturn() { return }
         // Return ends a word, so an "after a space" replacement gets its turn
         // before the line does — and the newline still happens, exactly as it
@@ -4174,6 +4187,7 @@ final class HeftTextKit2View: NSTextView {
     /// U+2028 and U+2029, which no Markdown reader takes for a break.
     override func insertLineBreak(_ sender: Any?) {
         defer { restyleNow() }
+        if handleTableLineBreak() { return }
         insertText("\n", replacementRange: rangeForUserTextChange)
     }
 

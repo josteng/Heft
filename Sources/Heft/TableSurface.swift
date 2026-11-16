@@ -254,6 +254,53 @@ extension HeftTextKit2View {
         return apply(action)
     }
 
+    /// Shift-Return in a cell: a line inside the cell, written as Obsidian
+    /// writes it. A real newline would split the table in two.
+    func handleTableLineBreak() -> Bool {
+        guard activeTable != nil else { return false }
+        let range = rangeForUserTextChange
+        guard range.location != NSNotFound,
+              shouldChangeText(in: range, replacementString: CellBreak.tag)
+        else { return true }
+        textStorage?.replaceCharacters(in: range, with: CellBreak.tag)
+        didChangeText()
+        setSelectedRange(NSRange(location: range.location + (CellBreak.tag as NSString).length, length: 0))
+        return true
+    }
+
+    /// The break `<br>` in the cell the caret is in, when the caret touches
+    /// it going `forward` or back. Nil for a selection.
+    private func cellBreak(forward: Bool) -> NSRange? {
+        let caret = selectedRange()
+        guard caret.length == 0, let (grid, cursor) = activeTable,
+              let cell = grid.layout.range(
+                ofRow: cursor.row, column: cursor.column, tableStart: grid.documentStart
+              )
+        else { return nil }
+        return CellBreak.touching(caret.location, forward: forward, in: string as NSString, cell: cell)
+    }
+
+    /// Backspace after a break, or Delete before one, takes the whole tag:
+    /// it is drawn as one line break, and half a tag is literal text.
+    func deleteTableCellBreak(forward: Bool) -> Bool {
+        guard let tag = cellBreak(forward: forward) else { return false }
+        if shouldChangeText(in: tag, replacementString: "") {
+            textStorage?.replaceCharacters(in: tag, with: "")
+            didChangeText()
+            setSelectedRange(NSRange(location: tag.location, length: 0))
+            restyleNow()
+        }
+        return true
+    }
+
+    /// The arrows cross a break in one press, not one per hidden character.
+    func stepOverTableCellBreak(forward: Bool) -> Bool {
+        guard let tag = cellBreak(forward: forward) else { return false }
+        setSelectedRange(NSRange(location: forward ? NSMaxRange(tag) : tag.location, length: 0))
+        updateTableCaret()
+        return true
+    }
+
     func handleTableReturn() -> Bool {
         guard let (grid, cursor) = activeTable else { return false }
         return apply(
