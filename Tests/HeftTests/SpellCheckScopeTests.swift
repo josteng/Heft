@@ -129,6 +129,10 @@ struct SpellCheckScopeTests {
         #expect(!checks("codeInCell", in: document))
         #expect(!checks("tagInCell", in: document))
         #expect(checks("a", in: document))
+        // Lower down the note too: a cell's range counts from the table.
+        let lower = "Some prose first.\n\n" + document
+        #expect(!checks("codeInCell", in: lower))
+        #expect(!checks("tagInCell", in: lower))
     }
 
     /// Prose in a cell is still prose, which is what stops the table rule from

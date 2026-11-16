@@ -70,7 +70,9 @@ public enum SpellCheckScope {
                 ranges.append(marker)
             }
             if case .table(let layout) = decoration.style {
-                ranges.append(contentsOf: cellExclusions(of: layout, in: text))
+                ranges.append(contentsOf: cellExclusions(
+                    of: layout, at: decoration.range.location, in: text
+                ))
             }
         }
         ranges.sort { $0.location < $1.location }
@@ -93,13 +95,18 @@ public enum SpellCheckScope {
     ///
     /// A cell whose recorded range does not match its text is skipped rather
     /// than guessed at; an offset that is wrong by one silences the wrong word.
-    private static func cellExclusions(of layout: TableLayout, in text: NSString) -> [NSRange] {
+    /// A cell's recorded range counts from the table's own start, not the
+    /// note's, hence `tableStart`.
+    private static func cellExclusions(
+        of layout: TableLayout, at tableStart: Int, in text: NSString
+    ) -> [NSRange] {
         var ranges: [NSRange] = []
         for (rowIndex, row) in layout.rawRows.enumerated() {
             guard rowIndex < layout.cellRanges.count else { break }
             for (cellIndex, cell) in row.enumerated() {
                 guard cellIndex < layout.cellRanges[rowIndex].count else { break }
-                let span = layout.cellRanges[rowIndex][cellIndex]
+                let relative = layout.cellRanges[rowIndex][cellIndex]
+                let span = NSRange(location: tableStart + relative.location, length: relative.length)
                 let source = cell as NSString
                 guard source.length == span.length else { continue }
                 for inner in exclusions(for: LiveDecorator.decorations(in: cell), in: source) {
