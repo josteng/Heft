@@ -1314,8 +1314,9 @@ final class HeftLayoutFragment: NSTextLayoutFragment {
         // already part of this height. Adding it again on the closing line
         // pushed the card a whole line past the block and it was drawn over
         // the paragraph underneath.
-        let rect = CGRect(
-            x: left, y: point.y, width: containerWidth, height: paintedBackgroundHeight
+        let rect = Self.quoteCard(
+            CGRect(x: left, y: point.y, width: containerWidth, height: paintedBackgroundHeight),
+            edge: quote.edge
         )
 
         context.saveGState()
@@ -1351,6 +1352,18 @@ final class HeftLayoutFragment: NSTextLayoutFragment {
             centredAt: blockLead == nil
                 ? nil
                 : point.y + Self.blockInset + Theme.bodySize * 0.62
+        )
+    }
+
+    /// The part of a quote line's fragment the card covers. The block's first
+    /// and last lines carry `quoteBlockMargin` in their paragraph spacing,
+    /// and it stays clear, outside the card.
+    static func quoteCard(_ fragment: CGRect, edge: QuoteEdge) -> CGRect {
+        let top = edge == .first || edge == .only ? Theme.quoteBlockMargin : 0
+        let bottom = edge == .last || edge == .only ? Theme.quoteBlockMargin : 0
+        return CGRect(
+            x: fragment.minX, y: fragment.minY + top, width: fragment.width,
+            height: max(0, fragment.height - top - bottom)
         )
     }
 

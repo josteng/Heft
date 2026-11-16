@@ -803,9 +803,9 @@ enum LiveStyler {
             // the closing line's trail. Measured with `Heft render`, which
             // prints each fragment's box against the text inside it.
             paragraph.paragraphSpacingBefore = isFirst
-                ? max(0, Theme.quoteBlockPadding - Theme.lineSpacing)
+                ? max(0, Theme.quoteBlockPadding - Theme.lineSpacing) + Theme.quoteBlockMargin
                 : 0
-            paragraph.paragraphSpacing = isLast ? Theme.quoteBlockPadding : 0
+            paragraph.paragraphSpacing = isLast ? Theme.quoteBlockPadding + Theme.quoteBlockMargin : 0
 
             // An ordinary line's height, always.
             //

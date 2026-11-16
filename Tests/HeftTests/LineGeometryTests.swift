@@ -646,6 +646,26 @@ struct BlankLineStyleTests {
         #expect((style("## Head\n\n\n\nplain\n", at: 0)?.paragraphSpacingBefore ?? 0) > 0)
     }
 
+    /// A quote written straight under a line of prose keeps clear of it:
+    /// the margin is in the spacing of the block's first and last lines, and
+    /// the card is painted inside it.
+    @Test("A quote's card keeps a margin from the lines around it")
+    func quoteKeepsAMargin() {
+        let source = "Prose above\n> quoted\nbelow\n"
+        let quote = style(source, at: 13)
+        #expect(quote?.paragraphSpacingBefore
+            == Theme.quoteBlockPadding - Theme.lineSpacing + Theme.quoteBlockMargin)
+        #expect(quote?.paragraphSpacing == Theme.quoteBlockPadding + Theme.quoteBlockMargin)
+
+        let fragment = CGRect(x: 0, y: 100, width: 400, height: 60)
+        let only = HeftLayoutFragment.quoteCard(fragment, edge: .only)
+        #expect(only.minY == fragment.minY + Theme.quoteBlockMargin)
+        #expect(only.maxY == fragment.maxY - Theme.quoteBlockMargin)
+        // A line in the middle of the block is covered edge to edge, or the
+        // card would show gaps between its lines.
+        #expect(HeftLayoutFragment.quoteCard(fragment, edge: .middle) == fragment)
+    }
+
     /// A blank line inside a block belongs to the block and keeps its
     /// styling, which is what leaves room for a quote's bar to be drawn.
     @Test("A blank line inside a quote is left to the quote")

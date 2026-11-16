@@ -24,6 +24,9 @@ enum Theme {
     /// below the last. Equal on both sides: the block is one painted rectangle,
     /// and uneven padding makes the text look like it has slipped upwards.
     static let quoteBlockPadding: CGFloat = 10
+    /// Clear space outside the card, so a quote written straight under a line
+    /// of prose does not paint its background up against that line's text.
+    static let quoteBlockMargin: CGFloat = 6
 
     static func headingPointSize(_ level: Int) -> CGFloat {
         switch level {
