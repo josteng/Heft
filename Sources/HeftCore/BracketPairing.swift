@@ -97,6 +97,13 @@ public enum BracketPairing {
             // underscore in the middle of it. A marker opening emphasis always
             // follows a space or a line start.
             if let previous, previous.isLetter || previous.isNumber { return .none }
+            // After a word ending in punctuation, with emphasis of this kind
+            // still open on the line, the marker closes it: `**Note:` and
+            // `*why?` end here. Pairing there gave the closer a second pair.
+            if let previous, !previous.isWhitespace,
+               hasOpenRun(typed, in: text, before: selection.location) {
+                return .none
+            }
             // Directly after a marker: promoting `*word*` to bold types one at
             // each end, and pairing gave the end three.
             if previous == typed { return .none }
@@ -134,7 +141,10 @@ public enum BracketPairing {
         // A run with a line start or a space behind it, and the caret inside
         // it, is the empty pair this just wrote. A second marker there is how
         // `**bold**` gets started, so it pairs again rather than counting.
-        if paid > 0 {
+        //
+        // Not when that run is itself closing something open earlier on the
+        // line: `**Note:*|*` is the second half of a closer, not an opener.
+        if paid > 0, !hasOpenRun(m, in: text, before: index) {
             let outside = character(at: index - 1, in: text)
             if index <= lineStart || !(outside?.isLetter ?? false || outside?.isNumber ?? false) {
                 return .insert("\(m)\(m)", caretOffset: 1, selects: 0)
@@ -161,6 +171,39 @@ public enum BracketPairing {
             ahead += 1
         }
         return ahead >= owed - paid ? .skip : .none
+    }
+
+    /// Whether emphasis written with `m` is open on the caret's line, up to
+    /// `end`: some run of markers opened it and none has closed it since.
+    ///
+    /// A run opens when text follows it directly and closes when text
+    /// precedes it, as CommonMark's flanking rules have it, and an `_` run
+    /// inside a word is neither: that is `snake_case`.
+    static func hasOpenRun(_ m: Character, in text: NSString, before end: Int) -> Bool {
+        let lineStart = text.lineRange(for: NSRange(location: end, length: 0)).location
+        var owed = 0
+        var index = lineStart
+        while index < end {
+            guard character(at: index, in: text) == m else { index += 1; continue }
+            var runEnd = index
+            while runEnd < end, character(at: runEnd, in: text) == m { runEnd += 1 }
+            let before = index > lineStart ? character(at: index - 1, in: text) : nil
+            let after = runEnd < end ? character(at: runEnd, in: text) : nil
+            let textBefore = before.map { !$0.isWhitespace } ?? false
+            let textAfter = after.map { !$0.isWhitespace } ?? false
+            let inWord = m == "_"
+                && (before?.isLetter ?? false || before?.isNumber ?? false)
+                && (after?.isLetter ?? false || after?.isNumber ?? false)
+            if !inWord {
+                if owed > 0, textBefore {
+                    owed = max(0, owed - (runEnd - index))
+                } else if textAfter {
+                    owed += runEnd - index
+                }
+            }
+            index = runEnd
+        }
+        return owed > 0
     }
 
     /// True when backspace at `location` sits between a pair, so deleting the

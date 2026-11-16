@@ -190,4 +190,57 @@ struct BracketPairingTests {
         // a pair to begin with.
         #expect(!BracketPairing.deletesPair(in: "**bold**", at: 2, brackets: true, markdown: true))
     }
+
+    /// Types `keys` one at a time into `start`, caret at its end, doing what
+    /// each action says, as the editor would.
+    private func typed(_ keys: String, into start: String = "") -> String {
+        var text = start
+        var caret = (start as NSString).length
+        for key in keys {
+            let action = BracketPairing.action(
+                typing: String(key), in: text as NSString,
+                selection: NSRange(location: caret, length: 0),
+                brackets: true, markdown: true
+            )
+            let ns = NSMutableString(string: text)
+            switch action {
+            case .skip:
+                caret += 1
+            case .insert(let insert, let offset, _):
+                ns.insert(insert, at: caret)
+                caret += offset
+            case .none:
+                ns.insert(String(key), at: caret)
+                caret += (String(key) as NSString).length
+            }
+            text = ns as String
+        }
+        return text
+    }
+
+    /// A closer after punctuation closes. It used to pair again, so the
+    /// second marker of `**` opened yet another bold.
+    @Test("Closing emphasis after punctuation closes it")
+    func closesAfterPunctuation() {
+        // Opener typed in front of existing text, so nothing was paired.
+        #expect(typed("**", into: "**Note:") == "**Note:**")
+        #expect(typed("*", into: "*What should change?") == "*What should change?*")
+        // Typed from the start, with the pair written for it.
+        #expect(typed("**Note:**") == "**Note:**")
+        #expect(typed("*why?*") == "*why?*")
+        #expect(typed("**bold**") == "**bold**")
+    }
+
+    /// With nothing open, a marker after punctuation still opens a pair.
+    @Test("A marker after punctuation with nothing open still pairs")
+    func opensAfterPunctuationWhenClosed() {
+        #expect(typed("(*", into: "see ") == "see (**)")
+        #expect(typed("**", into: "**done** then (") == "**done** then (****")
+    }
+
+    @Test("Snake case does not count as open emphasis")
+    func snakeCaseIsNotOpen() {
+        #expect(!BracketPairing.hasOpenRun("_", in: "snake_case (" as NSString, before: 12))
+        #expect(BracketPairing.hasOpenRun("_", in: "_open (" as NSString, before: 7))
+    }
 }
