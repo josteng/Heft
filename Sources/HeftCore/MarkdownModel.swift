@@ -413,6 +413,8 @@ public enum MarkdownModel {
         case let html as InlineHTML:
             let raw = html.rawHTML.trimmingCharacters(in: .whitespacesAndNewlines)
             if raw.hasPrefix("<!--"), raw.hasSuffix("-->") { return [] }
+            // The only way to break a line inside a table cell.
+            if isLineBreakTag(raw) { return [.lineBreak] }
             // Obsidian passes raw inline HTML through; showing the markup is
             // less surprising than dropping the content entirely.
             return [.text(html.rawHTML)]
@@ -426,6 +428,12 @@ public enum MarkdownModel {
             }
             return []
         }
+    }
+
+    /// `<br>`, `<br/>` or `<br />`, in any case.
+    static func isLineBreakTag(_ raw: String) -> Bool {
+        let tag = raw.lowercased().replacingOccurrences(of: " ", with: "")
+        return tag == "<br>" || tag == "<br/>"
     }
 
     /// Applies the Obsidian-only inline syntax to a plain text run.

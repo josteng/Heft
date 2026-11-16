@@ -41,4 +41,18 @@ struct RenderedTableTests {
         #expect(widths[1] > 35, "the narrow column was squeezed with the wide one")
         #expect(TableColumnFit.fit([100, 40], into: 500) == [100, 40])
     }
+
+    @Test("<br> in a cell is a line break, not text")
+    func breakTag() {
+        for tag in ["<br>", "<br/>", "<BR />"] {
+            guard case .table(_, let rows, _)? = MarkdownModel.parse(
+                "| a |\n| --- |\n| one\(tag)two |"
+            ).blocks.first else {
+                Issue.record("no table for \(tag)")
+                continue
+            }
+            let cell = rows[0][0].map { "\($0)" }
+            #expect(cell == ["\(MDInline.text("one"))", "\(MDInline.lineBreak)", "\(MDInline.text("two"))"], "\(tag)")
+        }
+    }
 }
