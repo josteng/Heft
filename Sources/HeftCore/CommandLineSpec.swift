@@ -147,6 +147,8 @@ public enum CommandLineSpec {
             Flag("--landscape", "Turn the page sideways."),
             Flag("--margin", value: "narrow|normal|wide", "White space around the text."),
             Flag("--title", "Put the note's name at the top."),
+            Flag("--palette", value: "vivid|muted", "Which palette colors are drawn in. Default vivid."),
+            Flag("--heading-font", value: "system|new-york", "The face headings are set in. Default system."),
             Flag("--force", "Overwrite the output file if it is already there."),
         ], isReadOnly: false),
         Verb("capture", "<vault> <text>",

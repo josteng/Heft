@@ -840,6 +840,24 @@ struct AgentCLITests {
         #expect(!FileManager.default.fileExists(atPath: "--force"))
     }
 
+    @Test("export takes a palette and a heading font")
+    func exportTakesPaletteAndHeadingFont() throws {
+        let root = try vault(["Note.md": "# Note\n\nbody\n"])
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("heft-export-\(UUID().uuidString).pdf")
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: out)
+        }
+        let output = try run([
+            "export", root.path, "Note.md",
+            "--palette", "muted", "--heading-font", "new-york", out.path,
+        ])
+        #expect(output.status == 0)
+        #expect(!output.error.contains("ignoring"), "\(output.error)")
+        #expect(try Data(contentsOf: out).starts(with: Array("%PDF".utf8)))
+    }
+
     @Test("A flag's value is never mistaken for the output path")
     func exportFlagValuesAreNotPositional() throws {
         let root = try vault(["Note.md": "# Note\n\nbody\n"])

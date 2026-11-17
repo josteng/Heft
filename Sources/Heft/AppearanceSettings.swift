@@ -174,32 +174,57 @@ final class AppearanceSettings: ObservableObject {
 
     /// The app's accent everywhere, the interface included: the system's,
     /// a swatch the palette draws, or a custom colour.
-    var accentColor: NSColor { customAccentColor ?? swatchColor("accent") ?? Self.defaultAccentColor }
+    var accentColor: NSColor { accentColor(in: palette) }
+
+    /// Each formatting colour as `palette` would draw it. The properties
+    /// below ask for the editor's own; a PDF export may ask for the other.
+    func accentColor(in palette: AppearancePreferences.ColorPalette) -> NSColor {
+        customAccentColor ?? swatchColor("accent", palette) ?? Self.defaultAccentColor
+    }
 
     /// Links and tags that follow the accent. The system's accent is
     /// softened for text under Muted; one picked here is used as it is,
     /// a swatch having been drawn by the palette already.
-    private var accentForText: NSColor {
+    private func accentForText(_ palette: AppearancePreferences.ColorPalette) -> NSColor {
         customAccentColor == nil && swatches["accent"] == nil
-            ? Palette.followingAccent(accentColor, palette) : accentColor
+            ? Palette.followingAccent(accentColor(in: palette), palette) : accentColor(in: palette)
     }
-    var linkColor: NSColor { customLinkColor ?? swatchColor("link") ?? accentForText }
-    var tagColor: NSColor { customTagColor ?? swatchColor("tag") ?? accentForText }
-    var codeColor: NSColor { Palette.code(palette, chosen: customCodeColor ?? swatchColor("code")) }
-    var boldColor: NSColor { customBoldColor ?? swatchColor("bold") ?? Palette.bold(palette) }
-    var italicColor: NSColor { customItalicColor ?? swatchColor("italic") ?? Palette.italic(palette) }
+    var linkColor: NSColor { linkColor(in: palette) }
+    var tagColor: NSColor { tagColor(in: palette) }
+    var codeColor: NSColor { codeColor(in: palette) }
+    var boldColor: NSColor { boldColor(in: palette) }
+    var italicColor: NSColor { italicColor(in: palette) }
+
+    func linkColor(in palette: AppearancePreferences.ColorPalette) -> NSColor {
+        customLinkColor ?? swatchColor("link", palette) ?? accentForText(palette)
+    }
+    func tagColor(in palette: AppearancePreferences.ColorPalette) -> NSColor {
+        customTagColor ?? swatchColor("tag", palette) ?? accentForText(palette)
+    }
+    func codeColor(in palette: AppearancePreferences.ColorPalette) -> NSColor {
+        Palette.code(palette, chosen: customCodeColor ?? swatchColor("code", palette))
+    }
+    func boldColor(in palette: AppearancePreferences.ColorPalette) -> NSColor {
+        customBoldColor ?? swatchColor("bold", palette) ?? Palette.bold(palette)
+    }
+    func italicColor(in palette: AppearancePreferences.ColorPalette) -> NSColor {
+        customItalicColor ?? swatchColor("italic", palette) ?? Palette.italic(palette)
+    }
 
     /// - Parameter level: 1-based heading level, as written in Markdown (h1…h6+).
-    func headingColor(_ level: Int) -> NSColor {
+    func headingColor(_ level: Int) -> NSColor { headingColor(level, in: palette) }
+
+    func headingColor(_ level: Int, in palette: AppearancePreferences.ColorPalette) -> NSColor {
         let index = min(max(level, 1), 6) - 1
-        return customHeadingColors[index] ?? swatchColor(Self.headingSlot(index)) ?? Palette.heading(level, palette)
+        return customHeadingColors[index]
+            ?? swatchColor(Self.headingSlot(index), palette) ?? Palette.heading(level, palette)
     }
 
     /// The Accent chip of the link and tag rows: what those draw in when
     /// they follow the accent.
-    var accentForChip: NSColor { accentForText }
+    var accentForChip: NSColor { accentForText(palette) }
 
-    private func swatchColor(_ slot: String) -> NSColor? {
+    private func swatchColor(_ slot: String, _ palette: AppearancePreferences.ColorPalette) -> NSColor? {
         swatches[slot].map { Palette.color($0, palette) }
     }
 

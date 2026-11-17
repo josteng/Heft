@@ -367,7 +367,8 @@ enum HeftMain {
     /// can be checked against a real vault without launching the editor, which
     /// autosaves and would risk writing to notes that matter.
     /// `--text-size N` (points on the page), `--paper a4|letter|legal|tabloid`,
-    /// `--landscape`, `--margin narrow|normal|wide`, `--title`.
+    /// `--landscape`, `--margin narrow|normal|wide`, `--title`,
+    /// `--palette vivid|muted`, `--heading-font system|new-york`.
     ///
     /// `--scale N` is kept as a percentage of the editor's own size, which is
     /// what this took before the setting became absolute.
@@ -396,6 +397,18 @@ enum HeftMain {
             case "--margin":
                 if let value, let margin = PDFExportOptions.Margin(rawValue: value.lowercased()) {
                     options.margin = margin
+                    index += 1
+                }
+            case "--palette":
+                if let value, let palette = PDFExportOptions.PaletteChoice(rawValue: value.lowercased()) {
+                    options.palette = palette
+                    index += 1
+                }
+            case "--heading-font":
+                let key = value?.lowercased().replacingOccurrences(of: "-", with: "")
+                if let key, let font = PDFExportOptions.HeadingFontChoice.allCases
+                    .first(where: { $0.rawValue.lowercased() == key }) {
+                    options.headingFont = font
                     index += 1
                 }
             case "--landscape":
@@ -571,12 +584,16 @@ enum HeftMain {
             exit(1)
         }
         let source = (try? String(contentsOf: ref.url, encoding: .utf8)) ?? ""
-        let context = RenderContext(index: index, current: ref, vaultRoot: root)
         let destination = URL(
             fileURLWithPath: (output as NSString).expandingTildeInPath
         ).standardizedFileURL
 
         let options = exportOptions(flags)
+        // No editor settings here, so "the editor's" is the surface's own
+        // defaults: vivid, in the system font.
+        var context = RenderContext(index: index, current: ref, vaultRoot: root)
+        context.headingFont = options.headingFont.resolved(editor: context.headingFont)
+        context.applyBuiltInColors(options.palette.resolved(editor: context.palette))
         let wrote = MainActor.assumeIsolated {
             PDFExport.write(
                 text: source, context: context, to: destination,

@@ -74,6 +74,24 @@ struct PDFExportAccessory: View {
                 .gridColumnAlignment(.leading)
             }
             GridRow {
+                Text("Palette")
+                Picker("", selection: $settings.options.palette) {
+                    ForEach(PDFExportOptions.PaletteChoice.allCases) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 190)
+                .gridColumnAlignment(.leading)
+            }
+            GridRow {
+                Text("Heading font")
+                Picker("", selection: $settings.options.headingFont) {
+                    ForEach(PDFExportOptions.HeadingFontChoice.allCases) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 190)
+                .gridColumnAlignment(.leading)
+            }
+            GridRow {
                 Text("Margin")
                 Picker("", selection: $settings.options.margin) {
                     ForEach(PDFExportOptions.Margin.allCases) { Text($0.label).tag($0) }

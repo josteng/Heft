@@ -483,3 +483,17 @@ enum ImageCache {
         }
     }
 }
+
+extension RenderContext {
+    /// The built-in formatting colours as `palette` draws them, for a
+    /// surface with no reader's choices to start from: the command line.
+    mutating func applyBuiltInColors(_ palette: AppearancePreferences.ColorPalette) {
+        self.palette = palette
+        linkColor = Palette.followingAccent(accentColor, palette)
+        tagColor = Palette.followingAccent(accentColor, palette)
+        codeColor = Palette.code(palette, chosen: nil)
+        boldColor = Palette.bold(palette)
+        italicColor = Palette.italic(palette)
+        headingColors = (1...6).map { Palette.heading($0, palette) }
+    }
+}

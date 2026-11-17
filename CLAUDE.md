@@ -33,6 +33,7 @@ swift run Heft capture <vault> "text"           # one line to the inbox; --daily
 swift run Heft export <vault> <note> <out.pdf>  # rendered note as a PDF, headless
     # --force is needed when the output file already exists
     # --text-size N --paper a4|letter|legal|tabloid --landscape --margin narrow|normal|wide --title
+    # --palette vivid|muted --heading-font system|new-york
 swift run Heft rename <vault> <path> <new> --now   # writes unreviewed; --dry-run first
 Scripts/perf.sh <vault>                         # what a keystroke, a publish, idle and a save cost; copies the vault
 TEST_RUNNER_HEFT_PROBE_BUNDLE=<id> xcodebuild test -scheme HeftIntentTests   # what Siri sees on screen; see the test header

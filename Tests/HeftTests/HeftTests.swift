@@ -2252,10 +2252,29 @@ struct PDFExportSettingsTests {
     @Test("Options survive a round trip")
     func roundTrip() {
         let chosen = PDFExportOptions(
+            colours: .monochrome, palette: .vivid, headingFont: .system,
             paper: .legal, isLandscape: true, margin: .wide,
             bodyPointSize: 9.5, includesTitle: true
         )
         #expect(PDFExportOptions(decoding: chosen.encoded) == chosen)
+    }
+
+    /// "Same as editor" is the default and follows whatever the editor uses;
+    /// anything else is taken as chosen.
+    @Test("Palette and heading font follow the editor unless chosen")
+    func paletteAndFontResolve() {
+        #expect(PDFExportOptions().palette == .editor)
+        #expect(PDFExportOptions().headingFont == .editor)
+        for editor in AppearancePreferences.ColorPalette.allCases {
+            #expect(PDFExportOptions.PaletteChoice.editor.resolved(editor: editor) == editor)
+            #expect(PDFExportOptions.PaletteChoice.vivid.resolved(editor: editor) == .vivid)
+            #expect(PDFExportOptions.PaletteChoice.muted.resolved(editor: editor) == .muted)
+        }
+        for editor in AppearancePreferences.HeadingFont.allCases {
+            #expect(PDFExportOptions.HeadingFontChoice.editor.resolved(editor: editor) == editor)
+            #expect(PDFExportOptions.HeadingFontChoice.system.resolved(editor: editor) == .system)
+            #expect(PDFExportOptions.HeadingFontChoice.newYork.resolved(editor: editor) == .newYork)
+        }
     }
 
     /// A settings file from an older version, or a hand-edited one, must not
@@ -2291,6 +2310,8 @@ struct PDFExportSettingsTests {
         #expect(restored.includesTitle)
         // And the field it could not know about takes its default.
         #expect(restored.colours == PDFExportOptions().colours)
+        #expect(restored.palette == .editor)
+        #expect(restored.headingFont == .editor)
 
         // A file with only one field keeps that one and defaults the rest.
         let sparse = Data(#"{"margin":"narrow"}"#.utf8)

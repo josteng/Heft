@@ -2580,25 +2580,31 @@ final class AppModel: ObservableObject, ProposalReviewing {
     /// Presentation, and a setting that changes one hidden view while reading
     /// as though it changes the app is worse than no setting.
     ///
-    /// `ink` is for export, where the same colours are stepped down for paper.
-    func renderContext(ink: (NSColor) -> NSColor = { $0 }) -> RenderContext {
+    /// `ink` is for export, where the same colours are stepped down for paper,
+    /// and so are `palette` and `headingFont`, which export can override.
+    func renderContext(
+        ink: (NSColor) -> NSColor = { $0 },
+        palette: AppearancePreferences.ColorPalette? = nil,
+        headingFont: AppearancePreferences.HeadingFont? = nil
+    ) -> RenderContext {
         let appearance = AppearanceSettings.shared
+        let palette = palette ?? appearance.palette
         return RenderContext(
             index: index, current: current, vaultRoot: vaultRoot,
             strictLineBreaks: settings.strictLineBreaks,
             colorfulFormatting: appearance.colorfulFormattingEnabled,
-            headingFont: appearance.headingFont,
+            headingFont: headingFont ?? appearance.headingFont,
             headingBars: appearance.headingColor == .levelColors,
             propertiesAsText: appearance.showsPropertiesAsText,
             propertiesFolded: appearance.foldsProperties,
-            palette: appearance.palette,
-            accentColor: ink(appearance.accentColor),
-            linkColor: ink(appearance.linkColor),
-            tagColor: ink(appearance.tagColor),
-            codeColor: ink(appearance.codeColor),
-            boldColor: ink(appearance.boldColor),
-            italicColor: ink(appearance.italicColor),
-            headingColors: (1...6).map { ink(appearance.headingColor($0)) }
+            palette: palette,
+            accentColor: ink(appearance.accentColor(in: palette)),
+            linkColor: ink(appearance.linkColor(in: palette)),
+            tagColor: ink(appearance.tagColor(in: palette)),
+            codeColor: ink(appearance.codeColor(in: palette)),
+            boldColor: ink(appearance.boldColor(in: palette)),
+            italicColor: ink(appearance.italicColor(in: palette)),
+            headingColors: (1...6).map { ink(appearance.headingColor($0, in: palette)) }
         )
     }
 
@@ -2624,7 +2630,12 @@ final class AppModel: ObservableObject, ProposalReviewing {
         func ink(_ colour: NSColor) -> NSColor {
             PrintColours.adjusted(colour, for: options.colours)
         }
-        let context = renderContext(ink: ink)
+        let appearance = AppearanceSettings.shared
+        let context = renderContext(
+            ink: ink,
+            palette: options.palette.resolved(editor: appearance.palette),
+            headingFont: options.headingFont.resolved(editor: appearance.headingFont)
+        )
 
         let title = (current.url.lastPathComponent as NSString).deletingPathExtension
         PDFExportSettings.shared.lastDirectory = destination.deletingLastPathComponent()

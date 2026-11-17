@@ -76,7 +76,61 @@ public struct PDFExportOptions: Equatable, Sendable, Codable {
         }
     }
 
+    /// Which palette the built-in colours and the swatches are drawn in.
+    ///
+    /// The editor's choice by default. Muted is chosen for a screen read all
+    /// day; on paper the vivid hues can be what someone wants, without
+    /// switching the editor over and back for one export.
+    public enum PaletteChoice: String, CaseIterable, Sendable, Identifiable, Codable {
+        case editor, vivid, muted
+        public var id: String { rawValue }
+
+        public var label: String {
+            switch self {
+            case .editor: "Same as editor"
+            case .vivid: "Vivid"
+            case .muted: "Muted"
+            }
+        }
+
+        public func resolved(
+            editor: AppearancePreferences.ColorPalette
+        ) -> AppearancePreferences.ColorPalette {
+            switch self {
+            case .editor: editor
+            case .vivid: .vivid
+            case .muted: .muted
+            }
+        }
+    }
+
+    /// The face headings are printed in, the editor's by default.
+    public enum HeadingFontChoice: String, CaseIterable, Sendable, Identifiable, Codable {
+        case editor, system, newYork
+        public var id: String { rawValue }
+
+        public var label: String {
+            switch self {
+            case .editor: "Same as editor"
+            case .system: AppearancePreferences.HeadingFont.system.title
+            case .newYork: AppearancePreferences.HeadingFont.newYork.title
+            }
+        }
+
+        public func resolved(
+            editor: AppearancePreferences.HeadingFont
+        ) -> AppearancePreferences.HeadingFont {
+            switch self {
+            case .editor: editor
+            case .system: .system
+            case .newYork: .newYork
+            }
+        }
+    }
+
     public var colours: Colours
+    public var palette: PaletteChoice
+    public var headingFont: HeadingFontChoice
     public var paper: Paper
     public var isLandscape: Bool
     public var margin: Margin
@@ -104,6 +158,8 @@ public struct PDFExportOptions: Equatable, Sendable, Codable {
 
     public init(
         colours: Colours = .paper,
+        palette: PaletteChoice = .editor,
+        headingFont: HeadingFontChoice = .editor,
         paper: Paper = .a4,
         isLandscape: Bool = false,
         margin: Margin = .normal,
@@ -111,6 +167,8 @@ public struct PDFExportOptions: Equatable, Sendable, Codable {
         includesTitle: Bool = false
     ) {
         self.colours = colours
+        self.palette = palette
+        self.headingFont = headingFont
         self.paper = paper
         self.isLandscape = isLandscape
         self.margin = margin
@@ -157,6 +215,10 @@ extension PDFExportOptions {
         self.init(
             colours: try container.decodeIfPresent(Colours.self, forKey: .colours)
                 ?? defaults.colours,
+            palette: try container.decodeIfPresent(PaletteChoice.self, forKey: .palette)
+                ?? defaults.palette,
+            headingFont: try container.decodeIfPresent(HeadingFontChoice.self, forKey: .headingFont)
+                ?? defaults.headingFont,
             paper: try container.decodeIfPresent(Paper.self, forKey: .paper)
                 ?? defaults.paper,
             isLandscape: try container.decodeIfPresent(Bool.self, forKey: .isLandscape)
@@ -200,6 +262,8 @@ extension PDFExportOptions {
         // put an out-of-range scale into the print system.
         self = PDFExportOptions(
             colours: decoded.colours,
+            palette: decoded.palette,
+            headingFont: decoded.headingFont,
             paper: decoded.paper,
             isLandscape: decoded.isLandscape,
             margin: decoded.margin,

@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import HeftCore
@@ -147,6 +148,41 @@ struct VaultHostTests {
         defer { try? FileManager.default.removeItem(at: plain) }
         let plainModel = try await ready(model(plain, ScriptedHost()))
         #expect(!plainModel.renderContext().strictLineBreaks)
+    }
+
+    @Test("Export can draw in the other palette and heading font")
+    func renderContextTakesExportOverrides() async throws {
+        let root = try vault(["Note.md": "# Note\n"])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = try await ready(model(root, ScriptedHost()))
+        let editor = model.renderContext()
+        #expect(editor.palette == AppearanceSettings.shared.palette)
+        #expect(editor.headingFont == AppearanceSettings.shared.headingFont)
+
+        let vivid = model.renderContext(palette: .vivid, headingFont: .newYork)
+        let muted = model.renderContext(palette: .muted, headingFont: .system)
+        #expect(vivid.palette == .vivid)
+        #expect(muted.palette == .muted)
+        #expect(vivid.headingFont == .newYork)
+        #expect(muted.headingFont == .system)
+
+        // The colours themselves follow, not only the flag: a palette that
+        // reached the context but not the built-in colours changes nothing
+        // on the page.
+        func srgb(_ colour: NSColor) -> NSColor? {
+            var resolved: NSColor?
+            NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+                resolved = colour.usingColorSpace(.sRGB)
+            }
+            return resolved
+        }
+        let appearance = AppearanceSettings.shared
+        if appearance.hasCustomFormattingColor == false {
+            #expect(srgb(vivid.boldColor) != srgb(muted.boldColor))
+            #expect(srgb(vivid.headingColors[0]) != srgb(muted.headingColors[0]))
+        }
+        #expect(srgb(vivid.boldColor) == srgb(appearance.boldColor(in: .vivid)))
+        #expect(srgb(muted.italicColor) == srgb(appearance.italicColor(in: .muted)))
     }
 
     @Test("Three source lines render as one paragraph, or as three")
