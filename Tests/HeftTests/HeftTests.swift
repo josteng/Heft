@@ -2244,6 +2244,117 @@ struct PDFExportOptionsTests {
     }
 }
 
+@Suite("Export panel options")
+@MainActor
+struct PDFExportAccessoryTests {
+
+    private func controls<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+        view.subviews.flatMap { ($0 as? T).map { [$0] } ?? [] } + view.subviews.flatMap { controls(type, in: $0) }
+    }
+
+    /// The panel clips its accessory to the frame it is given; a fixed
+    /// height cut off Page size and the title toggle once two rows were added.
+    @Test("The options are as tall as what they draw")
+    func accessoryFitsItsRows() {
+        let accessory = FilePrompt.exportAccessory()
+        accessory.layoutSubtreeIfNeeded()
+        #expect(accessory.frame.height >= accessory.fittingSize.height - 0.5,
+                "\(accessory.frame.height) tall for \(accessory.fittingSize.height) of rows")
+        #expect(accessory.frame.width >= accessory.fittingSize.width - 0.5)
+        let bottom = controls(NSButton.self, in: accessory)
+            .filter { !($0 is NSPopUpButton) }
+            .map { $0.convert($0.bounds, to: accessory) }
+        #expect(bottom.allSatisfy { accessory.bounds.contains($0) }, "a checkbox lies outside the frame")
+    }
+
+    /// The panel widens its accessory to the panel; the labels must stay
+    /// beside their controls rather than at the far edge.
+    @Test("Widened by the panel, the labels stay next to their controls")
+    func accessoryStaysTogetherWhenWidened() throws {
+        let accessory = FilePrompt.exportAccessory()
+        accessory.setFrameSize(NSSize(width: 1400, height: accessory.frame.height))
+        accessory.layoutSubtreeIfNeeded()
+        let labels = controls(NSTextField.self, in: accessory)
+            .filter { ["Page size", "Colors", "Palette", "Heading font", "Margin", "Text size"].contains($0.stringValue) }
+        #expect(labels.count == 6)
+        let labelEdge = labels.map { $0.convert($0.bounds, to: accessory).maxX }.max() ?? 0
+        let popUpEdge = controls(NSPopUpButton.self, in: accessory)
+            .map { $0.convert($0.bounds, to: accessory).minX }.min() ?? 0
+        #expect(popUpEdge - labelEdge < 30, "labels end at \(labelEdge), controls start at \(popUpEdge)")
+    }
+
+    /// The save panel is out of process and forwards events only to real
+    /// controls; SwiftUI pickers in it never opened and its slider jumped to
+    /// the end on a click.
+    @Test("The options are AppKit controls the remote panel can drive")
+    func accessoryIsAppKit() {
+        let accessory = FilePrompt.exportAccessory()
+        #expect(controls(NSPopUpButton.self, in: accessory).count == 5)
+        #expect(controls(NSSlider.self, in: accessory).count == 1)
+        // AppKit's own controls draw through a private `_NSCoreHostingView`
+        // on macOS 26; what must not be here is a SwiftUI view of ours.
+        let hosted = ([accessory] + controls(NSView.self, in: accessory))
+            .map { String(describing: type(of: $0)) }.filter { $0.hasPrefix("NSHostingView") }
+        #expect(hosted.isEmpty, "\(hosted)")
+    }
+
+    @Test("Each control writes its setting")
+    func controlsWriteSettings() throws {
+        let settings = PDFExportSettings.shared
+        let saved = settings.options
+        defer { settings.options = saved }
+        settings.options = PDFExportOptions()
+
+        let accessory = FilePrompt.exportAccessory()
+        func popUp(containing title: String) throws -> NSPopUpButton {
+            try #require(controls(NSPopUpButton.self, in: accessory).first { $0.itemTitles.contains(title) })
+        }
+        func choose(_ title: String, in button: NSPopUpButton) {
+            button.selectItem(withTitle: title)
+            button.sendAction(button.action, to: button.target)
+        }
+        choose("Vivid", in: try popUp(containing: "Vivid"))
+        #expect(settings.options.palette == .vivid)
+        let font = try #require(controls(NSPopUpButton.self, in: accessory)
+            .first { $0.itemTitles.contains("New York") })
+        choose("System", in: font)
+        #expect(settings.options.headingFont == .system)
+        choose("Black and white", in: try popUp(containing: "Black and white"))
+        #expect(settings.options.colours == .monochrome)
+        choose("US Legal", in: try popUp(containing: "US Legal"))
+        #expect(settings.options.paper == .legal)
+        choose("Wide", in: try popUp(containing: "Wide"))
+        #expect(settings.options.margin == .wide)
+
+        let slider = try #require(controls(NSSlider.self, in: accessory).first)
+        slider.doubleValue = 9.5
+        slider.sendAction(slider.action, to: slider.target)
+        #expect(settings.options.bodyPointSize == 9.5)
+
+        for box in controls(NSButton.self, in: accessory) where !(box is NSPopUpButton) {
+            box.state = .on
+            box.sendAction(box.action, to: box.target)
+        }
+        #expect(settings.options.isLandscape)
+        #expect(settings.options.includesTitle)
+    }
+
+    /// The panel opens on what was chosen last.
+    @Test("The controls open on the remembered options")
+    func controlsShowSettings() throws {
+        let settings = PDFExportSettings.shared
+        let saved = settings.options
+        defer { settings.options = saved }
+        settings.options = PDFExportOptions(palette: .muted, headingFont: .newYork, bodyPointSize: 15)
+
+        let accessory = FilePrompt.exportAccessory()
+        let titles = controls(NSPopUpButton.self, in: accessory).map { $0.titleOfSelectedItem ?? "" }
+        #expect(titles.contains("Muted"))
+        #expect(titles.contains("New York"))
+        #expect(try #require(controls(NSSlider.self, in: accessory).first).doubleValue == 15)
+    }
+}
+
 @Suite("Export settings persistence")
 struct PDFExportSettingsTests {
 
@@ -2708,7 +2819,10 @@ struct OffscreenRenderTests {
 
     @Test("A settings view renders to an image offscreen")
     func rendersAccessory() throws {
-        let renderer = ImageRenderer(content: PDFExportAccessory().frame(width: 460, height: 190))
+        let renderer = ImageRenderer(content: VStack(alignment: .leading) {
+            Text("Page size").font(.title)
+            Text("The size body text is printed at.")
+        }.frame(width: 460, height: 190))
         renderer.scale = 2
         let image = try #require(renderer.nsImage, "ImageRenderer produced nothing")
         #expect(image.size.width > 100 && image.size.height > 50, "got \(image.size)")
@@ -2729,7 +2843,7 @@ struct OffscreenRenderTests {
         _ = inked
         if let directory = ProcessInfo.processInfo.environment["HEFT_SNAPSHOT_DIR"] {
             let url = URL(fileURLWithPath: directory)
-                .appendingPathComponent("PDFExportAccessory.png")
+                .appendingPathComponent("OffscreenRender.png")
             if let png = NSBitmapImageRep(data: data)?
                 .representation(using: .png, properties: [:]) {
                 try? png.write(to: url)

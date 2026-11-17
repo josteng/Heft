@@ -74,12 +74,16 @@ enum FilePrompt {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    /// The export options, sized to what they draw: the save panel lays its
+    /// accessory out at the frame it is handed and clips the rest.
+    @MainActor static func exportAccessory() -> NSView { PDFExportAccessoryView() }
+
     /// Where to write an exported PDF.
     ///
     /// The options ride inside the save panel rather than in a sheet of their
     /// own: where the file goes and what it looks like are one decision, and
     /// asking twice for one export is a step too many.
-    static func exportDestination(suggestedName: String, startingAt: URL?) -> URL? {
+    @MainActor static func exportDestination(suggestedName: String, startingAt: URL?) -> URL? {
         let panel = NSSavePanel()
         panel.title = "Export as PDF"
         panel.nameFieldStringValue = suggestedName
@@ -90,10 +94,7 @@ enum FilePrompt {
         // beside the note is a poor second guess, and it was the only one.
         panel.directoryURL = startingAt
 
-        let accessory = NSHostingView(rootView: PDFExportAccessory())
-        // Taller than it was: the colour row was added.
-        accessory.frame = NSRect(x: 0, y: 0, width: 460, height: 226)
-        panel.accessoryView = accessory
+        panel.accessoryView = exportAccessory()
         panel.isExtensionHidden = false
 
         guard panel.runModal() == .OK else { return nil }

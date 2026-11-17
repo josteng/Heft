@@ -1,3 +1,4 @@
+import AppKit
 import HeftCore
 import SwiftUI
 
@@ -48,90 +49,155 @@ final class PDFExportSettings: ObservableObject {
 /// An accessory view rather than a separate sheet: choosing where the file
 /// goes and choosing what it looks like are one decision, and Obsidian's
 /// two-step (settings dialog, then a save panel) asks twice for one export.
-struct PDFExportAccessory: View {
-    @ObservedObject private var settings = PDFExportSettings.shared
+///
+/// AppKit controls, not SwiftUI. The save panel runs out of process and
+/// shows the accessory through a bridge that forwards events to real
+/// `NSControl`s; SwiftUI draws its pickers and slider itself, so through
+/// the bridge no menu opened and the slider jumped to its end on a click.
+@MainActor
+final class PDFExportAccessoryView: NSView {
+    private let settings = PDFExportSettings.shared
+    private var targets: [ActionTarget] = []
+    private let sizeLabel = NSTextField(labelWithString: "")
 
-    var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-            GridRow {
-                Text("Page size")
-                HStack(spacing: 10) {
-                    Picker("", selection: $settings.options.paper) {
-                        ForEach(PDFExportOptions.Paper.allCases) { Text($0.label).tag($0) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 130)
-                    Toggle("Landscape", isOn: $settings.options.isLandscape)
-                }
-            }
-            GridRow {
-                Text("Colors")
-                Picker("", selection: $settings.options.colours) {
-                    ForEach(PDFExportOptions.Colours.allCases) { Text($0.label).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 190)
-                .gridColumnAlignment(.leading)
-            }
-            GridRow {
-                Text("Palette")
-                Picker("", selection: $settings.options.palette) {
-                    ForEach(PDFExportOptions.PaletteChoice.allCases) { Text($0.label).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 190)
-                .gridColumnAlignment(.leading)
-            }
-            GridRow {
-                Text("Heading font")
-                Picker("", selection: $settings.options.headingFont) {
-                    ForEach(PDFExportOptions.HeadingFontChoice.allCases) { Text($0.label).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 190)
-                .gridColumnAlignment(.leading)
-            }
-            GridRow {
-                Text("Margin")
-                Picker("", selection: $settings.options.margin) {
-                    ForEach(PDFExportOptions.Margin.allCases) { Text($0.label).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 130)
-                .gridColumnAlignment(.leading)
-            }
-            GridRow {
-                Text("Text size")
-                HStack(spacing: 10) {
-                    Slider(
-                        value: $settings.options.bodyPointSize,
-                        in: PDFExportOptions.bodySizeRange,
-                        step: 0.5
-                    )
-                    .frame(width: 190)
-                    Text(settings.options.bodyPointSize
-                        .formatted(.number.precision(.fractionLength(0...1))) + " pt")
-                        .monospacedDigit()
-                        .frame(width: 48, alignment: .trailing)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            GridRow {
-                Color.clear.frame(width: 0, height: 0)
-                Text("The size body text is printed at. Headings, code and tables "
-                     + "keep their proportions to it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(width: 250, alignment: .leading)
-            }
-            GridRow {
-                Color.clear.frame(width: 0, height: 0)
-                Toggle("Put the note's name at the top", isOn: $settings.options.includesTitle)
-            }
+    init() {
+        super.init(frame: .zero)
+        let options = settings.options
+
+        let paper = popUp(PDFExportOptions.Paper.allCases, options.paper, \.label) {
+            $0.options.paper = $1
         }
-        .font(.callout)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        let landscape = checkbox("Landscape", options.isLandscape) { $0.options.isLandscape = $1 }
+        let colours = popUp(PDFExportOptions.Colours.allCases, options.colours, \.label) {
+            $0.options.colours = $1
+        }
+        let palette = popUp(PDFExportOptions.PaletteChoice.allCases, options.palette, \.label) {
+            $0.options.palette = $1
+        }
+        let headingFont = popUp(
+            PDFExportOptions.HeadingFontChoice.allCases, options.headingFont, \.label
+        ) { $0.options.headingFont = $1 }
+        let margin = popUp(PDFExportOptions.Margin.allCases, options.margin, \.label) {
+            $0.options.margin = $1
+        }
+
+        let range = PDFExportOptions.bodySizeRange
+        let slider = NSSlider(
+            value: options.bodyPointSize, minValue: range.lowerBound, maxValue: range.upperBound,
+            target: nil, action: nil
+        )
+        // Half-point steps, as the setting is stored.
+        slider.numberOfTickMarks = Int((range.upperBound - range.lowerBound) / 0.5) + 1
+        slider.allowsTickMarkValuesOnly = true
+        slider.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        bind(slider) { [weak self] control in
+            self?.settings.options.bodyPointSize = (control as! NSSlider).doubleValue
+            self?.showSize()
+        }
+        sizeLabel.textColor = .secondaryLabelColor
+        sizeLabel.alignment = .right
+        sizeLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        sizeLabel.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        showSize()
+
+        let caption = NSTextField(wrappingLabelWithString:
+            "The size body text is printed at. Headings, code and tables "
+            + "keep their proportions to it.")
+        caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        caption.textColor = .secondaryLabelColor
+        caption.preferredMaxLayoutWidth = 250
+        caption.widthAnchor.constraint(equalToConstant: 250).isActive = true
+
+        let title = checkbox("Put the note's name at the top", options.includesTitle) {
+            $0.options.includesTitle = $1
+        }
+
+        func row(_ views: NSView...) -> NSView {
+            let stack = NSStackView(views: views)
+            stack.spacing = 10
+            return stack
+        }
+        let grid = NSGridView(views: [
+            [label("Page size"), row(paper, landscape)],
+            [label("Colors"), colours],
+            [label("Palette"), palette],
+            [label("Heading font"), headingFont],
+            [label("Margin"), margin],
+            [label("Text size"), row(slider, sizeLabel)],
+            [NSGridCell.emptyContentView, caption],
+            [NSGridCell.emptyContentView, title],
+        ])
+        grid.rowSpacing = 10
+        grid.columnSpacing = 12
+        grid.xPlacement = .leading
+        grid.rowAlignment = .firstBaseline
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(grid)
+        // The grid keeps its own width and sits in the middle. The panel
+        // stretches its accessory to the panel's width, and a grid pinned to
+        // both edges gave all of that to the label column.
+        let natural = grid.fittingSize
+        NSLayoutConstraint.activate([
+            grid.widthAnchor.constraint(equalToConstant: natural.width),
+            grid.centerXAnchor.constraint(equalTo: centerXAnchor),
+            grid.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 20),
+            grid.topAnchor.constraint(equalTo: topAnchor, constant: 14),
+            grid.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
+        ])
+        // The panel lays the accessory out at its frame and clips the rest.
+        setFrameSize(NSSize(width: natural.width + 40, height: natural.height + 28))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private func showSize() {
+        sizeLabel.stringValue = settings.options.bodyPointSize
+            .formatted(.number.precision(.fractionLength(0...1))) + " pt"
+    }
+
+    private func label(_ text: String) -> NSTextField {
+        NSTextField(labelWithString: text)
+    }
+
+    private func popUp<Choice: Equatable>(
+        _ choices: [Choice], _ current: Choice, _ title: KeyPath<Choice, String>,
+        set: @escaping (PDFExportSettings, Choice) -> Void
+    ) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.addItems(withTitles: choices.map { $0[keyPath: title] })
+        button.selectItem(at: choices.firstIndex(of: current) ?? 0)
+        bind(button) { [weak self] control in
+            guard let self else { return }
+            let index = (control as! NSPopUpButton).indexOfSelectedItem
+            guard choices.indices.contains(index) else { return }
+            set(settings, choices[index])
+        }
+        return button
+    }
+
+    private func checkbox(
+        _ title: String, _ isOn: Bool, set: @escaping (PDFExportSettings, Bool) -> Void
+    ) -> NSButton {
+        let button = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+        button.state = isOn ? .on : .off
+        bind(button) { [weak self] control in
+            guard let self else { return }
+            set(settings, (control as! NSButton).state == .on)
+        }
+        return button
+    }
+
+    private func bind(_ control: NSControl, _ action: @escaping (NSControl) -> Void) {
+        let target = ActionTarget(action)
+        targets.append(target)
+        control.target = target
+        control.action = #selector(ActionTarget.fire(_:))
+    }
+
+    private final class ActionTarget: NSObject {
+        let action: (NSControl) -> Void
+        init(_ action: @escaping (NSControl) -> Void) { self.action = action }
+        @objc func fire(_ sender: NSControl) { action(sender) }
     }
 }
