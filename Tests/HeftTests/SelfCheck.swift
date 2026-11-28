@@ -408,6 +408,9 @@ public enum SelfCheck {
                    "successive hashes preview the heading level immediately")
         expectTrue(styles("# ").contains(.heading(level: 1)),
                    "a heading is styled before its first title character")
+        expect(hiddenText("# "), "", "a heading with no title keeps its hash visible")
+        expect(hiddenText("## ##"), "", "an empty heading with a closing sequence stays visible")
+        expect(hiddenText("## x ##"), "##  ##", "a closing sequence is still hidden")
         expectTrue(!styles("#tag").contains(.heading(level: 1)),
                    "a tag is not mistaken for a provisional heading")
         expectTrue(styles("#tag").contains(.tag), "decorator finds tag")

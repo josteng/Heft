@@ -1168,6 +1168,15 @@ public enum LiveDecorator {
                     location: match.location + closing.location, length: closing.length
                 ))
             }
+            // A heading with no title keeps its hashes, as Obsidian does:
+            // hiding them would leave a blank line drawn as a heading.
+            var title = IndexSet(integersIn: match.location..<NSMaxRange(match))
+            for range in syntax { title.remove(integersIn: range.location..<NSMaxRange(range)) }
+            let hasTitle = title.contains {
+                let unit = text.character(at: $0)
+                return unit != 0x20 && unit != 0x09
+            }
+            if !hasTitle { syntax = [] }
             result.append(MarkdownDecoration(
                 range: match, syntax: syntax, style: .heading(level: level)
             ))
