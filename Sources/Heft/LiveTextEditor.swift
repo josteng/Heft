@@ -2073,17 +2073,10 @@ final class HeftTextKit2View: NSTextView {
         updateVimCursor()
     }
 
-    /// Brings a caret that a motion moved off screen back into view.
-    ///
-    /// A selection set in code does not scroll, unlike one moved by AppKit's
-    /// own arrow keys, and the editor's restyle pass only follows the caret
-    /// when the move changed what is revealed. So `gg` and `G` in a long
-    /// note moved the caret out of sight and left the page where it was.
-    /// A caret already on screen leaves the page alone, as everywhere else.
+    /// Scrolls the caret into view; a selection set in code does not scroll.
     private func revealVimCaret(from before: NSRange) {
         let selection = selectedRange()
-        // In Visual mode the end that moved is the cursor; the other is the
-        // anchor, which may be far off screen on purpose.
+        // In Visual mode, reveal the end that moved, not the anchor.
         let cursor = selection.location != before.location ? selection.location : NSMaxRange(selection)
         let caret = NSRange(location: cursor, length: 0)
         if let rect = rect(forSelection: caret), visibleRect.contains(rect) { return }
