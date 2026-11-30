@@ -1945,7 +1945,7 @@ final class HeftTextKit2View: NSTextView {
         }
 
         dismissLinkCompletion()
-        applyVimOutput(output)
+        applyVimOutput(output, from: selectionBeforeKey)
 
         guard recordRepeat, !vimIsReplaying else { return true }
         if modeBeforeKey == .insert, key == .escape {
@@ -2037,7 +2037,7 @@ final class HeftTextKit2View: NSTextView {
         return NSRange(location: line.location, length: end - line.location)
     }
 
-    private func applyVimOutput(_ output: VimOutput) {
+    private func applyVimOutput(_ output: VimOutput, from before: NSRange) {
         let output = inNoteLineEnding(output)
         var changedText = false
         for edit in output.edits.sorted(by: { $0.range.location > $1.range.location }) {
@@ -2064,9 +2064,30 @@ final class HeftTextKit2View: NSTextView {
                 length: min(selection.length, length - location)
             ))
         }
-        if let action = output.hostAction { performVimHostAction(action) }
+        if let action = output.hostAction {
+            performVimHostAction(action)
+        } else if output.selection != nil || output.selections?.isEmpty == false {
+            revealVimCaret(from: before)
+        }
         VimSettings.shared.report(mode: output.mode, message: output.message)
         updateVimCursor()
+    }
+
+    /// Brings a caret that a motion moved off screen back into view.
+    ///
+    /// A selection set in code does not scroll, unlike one moved by AppKit's
+    /// own arrow keys, and the editor's restyle pass only follows the caret
+    /// when the move changed what is revealed. So `gg` and `G` in a long
+    /// note moved the caret out of sight and left the page where it was.
+    /// A caret already on screen leaves the page alone, as everywhere else.
+    private func revealVimCaret(from before: NSRange) {
+        let selection = selectedRange()
+        // In Visual mode the end that moved is the cursor; the other is the
+        // anchor, which may be far off screen on purpose.
+        let cursor = selection.location != before.location ? selection.location : NSMaxRange(selection)
+        let caret = NSRange(location: cursor, length: 0)
+        if let rect = rect(forSelection: caret), visibleRect.contains(rect) { return }
+        scrollRangeToVisible(caret)
     }
 
     private func finishVimInsertRepeat(caretLocation: Int) {
