@@ -137,6 +137,10 @@ public enum CommandLineSpec {
         Verb("changes", "<vault> <note>",
              "What moved in a note since you last `read` it."),
         Verb("proposals", "<vault>", "What is waiting for review."),
+        Verb("conflicts", "<vault> [note]",
+             "Lines iCloud set aside when two devices wrote to one note.", flags: [
+            Flag("--propose", "File them for review, as the app does by itself."),
+        ], isReadOnly: false),
         Verb("diff", "<vault> <id>", "What one proposal would change."),
         Verb("drop", "<vault> <id>", "Discard a proposal.", isReadOnly: false),
 

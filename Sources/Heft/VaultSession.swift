@@ -299,8 +299,15 @@ final class VaultSession: ObservableObject {
             // is told about are the files that exist, and editing one changes
             // nothing about that.
             if treeChanged { donateToSpotlight(scanned.1, of: root) }
+            // What it files lands in the vault, and the watcher brings it to
+            // the review like any proposal.
+            Task.detached(priority: .utility) { [conflictWatch] in
+                await conflictWatch.collect(from: scanned.0, in: root)
+            }
         }
     }
+
+    private let conflictWatch = SyncConflicts.Watch()
 
     /// Hands the vault to Spotlight, off the reload's path.
     ///

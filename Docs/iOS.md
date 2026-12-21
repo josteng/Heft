@@ -132,7 +132,8 @@ scan and asks iCloud for any still a placeholder; the review itself is the
 Mac's, shared (`Docs/Proposals.md`). Typing in the note is saved before a
 review opens, since the hunks are measured against the file, and an
 accepted change is written through a coordinator and reaches an open note
-by its usual reload. The banner floats over the note, which runs under the
+by its usual reload. Versions of a note iCloud set aside join the same list,
+collected after each scan. The banner floats over the note, which runs under the
 bar, so the editor's top inset grows by its height.
 
 ## Handoff

@@ -102,6 +102,26 @@ or move, and the delete question. Its views take values and closures rather
 than a model, because the Mac's `AppModel` is an `ObservableObject` and iOS's
 vault `@Observable`, and a view holding either redrew on one platform only.
 
+#### Versions iCloud set aside
+
+Two devices that write to one note without having seen each other's text
+leave iCloud two versions. It makes one the file and hides the other behind
+`NSFileVersion`, so a daily note written on the phone from an old copy
+silently replaced the Mac's day. `SyncConflicts` looks for those after a scan
+on both platforms and files each as a proposal marked `isSyncConflict`, with
+the device as its `agent`: `.heft/proposals/` already syncs, so any device can
+answer it. It is asked rather than merged because there is no common ancestor,
+and a line the other side deleted looks just like one this side added.
+`ConflictMerge` therefore only ever adds, which makes Accept All safe.
+
+A version is marked resolved once its proposal is on disk, not once it is
+answered, or a second device would ask again. A note with an agent's proposal
+waiting is left for a later scan. `heft conflicts` lists them headlessly.
+
+Accepting goes through `Proposal.proposedText`, for agents' proposals too: a
+line captured after the proposal was written is carried over with
+`NoteMerge`, where writing `body` took it out again.
+
 #### Reading a hunk, as opposed to deciding it
 
 `InlineDiff` marks which words moved inside a changed line. It is display

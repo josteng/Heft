@@ -290,6 +290,7 @@ heft help [--json]             # every verb and flag
 Yours: `daily`, `rename`, `export`, `agent-setup`, `version`. An agent's, all
 read-only: `find`, `read`, `files`, `outline`, `links`, `backlinks`, `tags`,
 `config`, `attachment`, `changes`, `keys`, `spell`; plus `propose`, `proposals`, `diff`,
+`conflicts`,
 `drop`, and `capture` for adding a line. Diagnostics about Heft's own
 rendering: `stats`, `render`.
 
@@ -320,6 +321,8 @@ the token table, snippets and slides.
 Saves are atomic and compared against the exact source Heft loaded. If
 Obsidian, iCloud or an agent changes the same note while you are editing,
 autosave pauses and asks which version to keep, hunk by hunk if you like.
+When two devices wrote to one note and iCloud kept only one version, the lines
+in the other wait for review like an agent's, on the Mac and on iOS.
 While autosave cannot write, the buffer is mirrored to a draft, and opening
 that note again brings it back as a `(Heft Recovery)` note beside it.
 Deletion asks and moves to the Trash. iCloud is synchronisation, not backup;

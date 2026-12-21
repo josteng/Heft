@@ -281,8 +281,14 @@ final class MobileVault {
             await self.land(token: token, tree: tree, index: index, settings: settings,
                             appearance: appearance, listed: listed, pins: pins, pending: pending.count,
                             outdated: stale.count)
+            // After the scan has landed, since it can wait on iCloud.
+            if await self.conflictWatch.collect(from: tree, in: root) {
+                await self.review.refreshProposals()
+            }
         }
     }
+
+    private let conflictWatch = SyncConflicts.Watch()
 
     private func preview(token: Int, tree: VaultItem, listed: [SharedVault.ListedNote], pending: Int) {
         guard token == scanToken else { return }

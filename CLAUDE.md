@@ -21,6 +21,7 @@ xcodebuild -scheme HeftiOS -destination 'generic/platform=iOS Simulator' build  
 xcodebuild test -scheme HeftiOSUITests -destination 'platform=iOS Simulator,name=iPhone 17 Pro'   # real taps
     # DEBUG launch variables set up a screenshot; Docs/iOS.md lists them
 swift run Heft proposals <vault>                # agent edits waiting for review
+swift run Heft conflicts <vault> [note]         # lines iCloud set aside; --propose files them for review
 swift run Heft backlinks|links|outline <vault> <note>   # the resolved link index
 swift run Heft tags|config <vault>              # tags with counts; settings as JSON
 swift run Heft find <vault> <query>             # --files for notes not lines, --limit N

@@ -75,6 +75,9 @@ public struct Proposal: Codable, Sendable, Equatable, Identifiable {
     /// Where a `.move` puts the file, vault-relative. Nil for every other kind.
     public let destination: String?
     public let group: Group?
+    /// Whether this is not an agent's wish but a version of the note iCloud
+    /// set aside, `agent` then naming the device it came from.
+    public let isSyncConflict: Bool
 
     public init(
         id: String = UUID().uuidString,
@@ -86,7 +89,8 @@ public struct Proposal: Codable, Sendable, Equatable, Identifiable {
         createdAt: Date = Date(),
         kind: Kind = .edit,
         destination: String? = nil,
-        group: Group? = nil
+        group: Group? = nil,
+        isSyncConflict: Bool = false
     ) {
         self.id = id
         self.notePath = notePath
@@ -98,6 +102,7 @@ public struct Proposal: Codable, Sendable, Equatable, Identifiable {
         self.kind = kind
         self.destination = Self.noteDestination(destination, for: notePath)
         self.group = group
+        self.isSyncConflict = isSyncConflict
     }
 
     /// A note moved keeps being a note: `Archive/A` for `A.md` is
@@ -134,6 +139,7 @@ public struct Proposal: Codable, Sendable, Equatable, Identifiable {
         destination = Self.noteDestination(
             try container.decodeIfPresent(String.self, forKey: .destination), for: notePath)
         group = try container.decodeIfPresent(Group.self, forKey: .group)
+        isSyncConflict = try container.decodeIfPresent(Bool.self, forKey: .isSyncConflict) ?? false
     }
 
     public var noteName: String {
@@ -158,7 +164,7 @@ public struct Proposal: Codable, Sendable, Equatable, Identifiable {
     public func proposedText(for current: String) -> String {
         guard kind == .edit, let base, base != current else { return body }
         if let merged = NoteMerge.merge(base: base, mine: current, theirs: body) { return merged }
-        return body
+        return isSyncConflict ? ConflictMerge.combine(current: current, other: body) : body
     }
 
     /// True when the note moved on after the agent read it. Not fatal — the
@@ -181,6 +187,7 @@ public struct Proposal: Codable, Sendable, Equatable, Identifiable {
     /// above and so cannot rely on context to say what it is about.
     public var headline: String {
         switch kind {
+        case .edit where isSyncConflict: "iCloud conflict in \(noteName)"
         case .edit: "Edit \(noteName)"
         case .create: "New note \(notePath)"
         case .delete: "Delete \(notePath)"
@@ -323,10 +330,13 @@ public enum ProposalStore {
         return contents
             .filter { $0.pathExtension == "json" }
             .compactMap { url in
-                guard let data = try? Data(contentsOf: url),
-                      let proposal = try? decoder.decode(Proposal.self, from: data) else { return nil }
-                return (url, proposal)
+                read(url).map { (url, $0) }
             }
+    }
+
+    static func read(_ url: URL) -> Proposal? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? decoder.decode(Proposal.self, from: data)
     }
 
     /// A readable id for a proposal.
@@ -600,7 +610,8 @@ public enum ProposalStore {
             summary: proposal.summary,
             createdAt: proposal.createdAt,
             // Still part of the change it was proposed as.
-            group: proposal.group
+            group: proposal.group,
+            isSyncConflict: proposal.isSyncConflict
         )
         // Not written back once another device has answered it: a sheet
         // still holding a discarded proposal would bring it back.

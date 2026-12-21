@@ -15,7 +15,7 @@ public enum AgentCLI {
 
     public static let verbs: Set<String> = [
         "propose", "proposals", "diff", "drop", "read", "find", "changes", "attachment",
-        "capture", "search", "chats",
+        "capture", "search", "chats", "conflicts",
     ]
 
     /// The folder an agent asked from Heft's search bar is limited to,
@@ -156,6 +156,7 @@ public enum AgentCLI {
         case "capture": capture(root: root, arguments: rest)
         case "search": search(root: root, arguments: rest)
         case "chats": chats(root: root, arguments: rest)
+        case "conflicts": conflicts(root: root, arguments: rest)
         default: return false
         }
         return true
@@ -460,6 +461,40 @@ public enum AgentCLI {
         }
         for proposal in pending.edits { describe(proposal, in: root, indent: "") }
         for proposal in pending.structural { describe(proposal, in: root, indent: "") }
+        exit(0)
+    }
+
+    /// The versions iCloud set aside, and what each note lacks because of
+    /// them; `--propose` files those lines for review, as the app does.
+    private static func conflicts(root: URL, arguments: [String]) {
+        let named = arguments.filter { $0 != "--propose" }
+        if named.count > 1 || named.contains(where: { $0.hasPrefix("--") }) {
+            fail("usage: heft conflicts <vault> [note] [--propose]")
+        }
+        let note = named.first.map { $0.lowercased().hasSuffix(".md") ? $0 : $0 + ".md" }
+        let paths = VaultScanner.scan(root: root).flattened()
+            .filter { $0.isMarkdown && !$0.needsDownload && isVisible($0.relativePath, in: root) }
+            .map(\.relativePath)
+            .filter { note == nil || $0 == note }
+        if let note, paths.isEmpty { fail("no note at \(note)") }
+        let found = SyncConflicts.all(among: paths, in: root)
+        guard !found.isEmpty else {
+            print("no conflicts")
+            exit(0)
+        }
+        for note in found {
+            let devices = note.versions.map(\.device).uniqued().joined(separator: ", ")
+            print("\(note.path)  \(devices)")
+            let diff = NoteDiff.between(original: note.current, proposed: note.combined, context: 0)
+            if diff.isEmpty { print("    nothing the note does not have") }
+            for line in diff.hunks.flatMap(\.added) { print("    + \(line)") }
+        }
+        guard arguments.contains("--propose") else { exit(0) }
+        let left = SyncConflicts.collect(among: found.map(\.path), in: root)
+        print("Waiting for review in Heft.")
+        for path in left.sorted() {
+            print("left for later, something is already waiting or still arriving: \(path)")
+        }
         exit(0)
     }
 

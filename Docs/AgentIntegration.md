@@ -65,6 +65,7 @@ heft propose <vault> <note> --replacing <id>   # take a pending one's place
 
 heft changes <vault> <note>            # what moved since you last read it
 heft proposals <vault>                 # what is waiting for review
+heft conflicts <vault> [note]          # lines iCloud set aside; --propose files them
 heft diff <vault> <proposal-id>        # what one of them would change
 heft drop <vault> <proposal-id>        # withdraw one, naming who left it
 ```

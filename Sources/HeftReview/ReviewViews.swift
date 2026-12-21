@@ -111,6 +111,10 @@ enum ReviewStyle {
         case .move: "arrow.right.doc.on.clipboard"
         }
     }
+
+    static func symbol(for proposal: Proposal) -> String {
+        proposal.isSyncConflict ? "icloud" : symbol(for: proposal.kind)
+    }
 }
 
 extension EnvironmentValues {
@@ -135,7 +139,9 @@ struct ProposalBannerItem: Identifiable {
         self.proposal = proposal
         diff = proposal.diff(against: current)
         group = reviewer.group(of: proposal)
-        isStale = proposal.isStale(against: current)
+        // Said of an agent, whose reasoning was about the older note. A
+        // daily note is always changing, and lines missing from it still are.
+        isStale = !proposal.isSyncConflict && proposal.isStale(against: current)
     }
 }
 
@@ -169,7 +175,7 @@ struct ProposalBannerCard: View {
     private func row(for item: ProposalBannerItem) -> some View {
         let proposal = item.proposal
         return HStack(spacing: 10) {
-            Image(systemName: "sparkles")
+            Image(systemName: proposal.isSyncConflict ? "icloud" : "sparkles")
                 .foregroundStyle(.tint)
                 .font(ReviewStyle.bannerSymbol)
 
@@ -228,7 +234,7 @@ struct ProposalRowLabel: View {
 
     var body: some View {
         HStack(spacing: ReviewStyle.rowSpacing) {
-            Image(systemName: ReviewStyle.symbol(for: proposal.kind))
+            Image(systemName: ReviewStyle.symbol(for: proposal))
                 .font(ReviewStyle.rowSymbol)
                 .foregroundStyle(ReviewStyle.rowSymbolStyle(for: proposal.kind))
                 .frame(width: ReviewStyle.rowSymbolWidth)
@@ -307,7 +313,10 @@ struct ProposalReviewSheet: View {
                     Text("Part of “\(group.summary)”, \(group.proposals.count) changes. "
                         + ReviewStyle.restOfGroup)
                 }
-                if proposal.isStale(against: current) {
+                if proposal.isSyncConflict {
+                    Text("iCloud kept two versions of this note and shows one. "
+                        + "These lines are only in the other. Accepting adds them.")
+                } else if proposal.isStale(against: current) {
                     Label(
                         "The note has changed since \(proposal.agent) read it. "
                             + "The changes below are measured against the note as it is now.",
