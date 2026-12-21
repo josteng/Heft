@@ -99,7 +99,7 @@ extension ProposalReviewing {
         recordReview(of: proposal)
         let before = currentText(for: proposal)
         do {
-            try writeAccepted(proposal.body, to: proposal.notePath,
+            try writeAccepted(proposal.proposedText(for: before), to: proposal.notePath,
                               replacing: proposal.kind == .create ? nil : before)
         } catch {
             return reportReview("Could not write \(proposal.noteName): \(error.localizedDescription)", isProblem: true)

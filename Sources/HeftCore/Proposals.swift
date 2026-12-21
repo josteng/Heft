@@ -146,7 +146,19 @@ public struct Proposal: Codable, Sendable, Equatable, Identifiable {
     /// `base` is deliberate: the user is deciding about their current note, and
     /// a hunk that no longer changes anything should not be offered.
     public func diff(against current: String) -> NoteDiff {
-        NoteDiff.between(original: current, proposed: body)
+        NoteDiff.between(original: current, proposed: proposedText(for: current))
+    }
+
+    /// The note as it would read with the whole proposal accepted now.
+    ///
+    /// Not simply `body`, which is the note as it was when this was written:
+    /// a line captured since is not in it, and accepting took that line out
+    /// again. What the note gained is carried over, and `body` stands only
+    /// where both changed the same lines and the reader has to see it.
+    public func proposedText(for current: String) -> String {
+        guard kind == .edit, let base, base != current else { return body }
+        if let merged = NoteMerge.merge(base: base, mine: current, theirs: body) { return merged }
+        return body
     }
 
     /// True when the note moved on after the agent read it. Not fatal — the

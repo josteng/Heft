@@ -210,4 +210,22 @@ struct ProposalSafetyTests {
         }
         #expect(ProposalStore.conflict(forNote: "Sub/Other.md", among: [waiting]) == nil)
     }
+
+    @Test("Accepting an edit keeps a line captured after it was proposed")
+    @MainActor
+    func acceptKeepsNewerLines() throws {
+        let root = try disposableVault()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let note = root.appendingPathComponent("Day.md")
+        try ProposalStore.write(
+            Proposal(notePath: "Day.md", base: "- a\n- d\n", body: "- a\n- b\n- d\n", agent: "x", summary: "s"),
+            in: root)
+        try "- a\n- d\n- captured\n".write(to: note, atomically: true, encoding: .utf8)
+        let model = try model(root)
+        defer { model.closeWorkspace() }
+        let waiting = try #require(model.pendingProposals.edits.first)
+        #expect(waiting.diff(against: model.currentText(for: waiting)).removedLines == 0)
+        model.acceptAll(waiting)
+        #expect(try String(contentsOf: note, encoding: .utf8) == "- a\n- b\n- d\n- captured\n")
+    }
 }
