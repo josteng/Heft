@@ -11,6 +11,24 @@ struct ReviewSection: View {
     @Environment(\.mobilePush) private var push
     /// A group about to be accepted that deletes files, asked about once.
     @State private var confirming: ProposalGroup?
+    @State private var showsAll = false
+
+    /// How many show before the rest fold: Recent is for the notes, and a
+    /// long list of these pushed them off the screen.
+    private static let shown = 3
+
+    /// A row of the list, a change on its own or a group of them.
+    private enum Entry: Identifiable {
+        case group(ProposalGroup)
+        case single(Proposal)
+
+        var id: String {
+            switch self {
+            case .group(let group): "group \(group.id)"
+            case .single(let proposal): proposal.id
+            }
+        }
+    }
 
     var body: some View {
         let review = vault.review
@@ -23,27 +41,22 @@ struct ReviewSection: View {
     }
 
     private func reviewList(_ review: MobileReview, _ pending: ProposalStore.Pending) -> some View {
-        Section {
-            ForEach(pending.groups) { group in
-                DisclosureGroup {
-                    ForEach(group.proposals) { row($0) }
-                    // Named with its count: "Accept All" in the review
-                    // means every hunk of one proposal.
-                    Button("Accept All \(group.proposals.count) Changes", systemImage: "checkmark") {
-                        accept(group)
-                    }
-                    // Red symbol and all: the role colours the words, and
-                    // the list's tint was left on the symbol.
-                    Button("Discard All", systemImage: "xmark", role: .destructive) {
-                        review.discardGroup(group)
-                    }
-                    .tint(.red)
-                } label: {
-                    ProposalGroupLabel(group: group)
+        let entries = pending.groups.map(Entry.group)
+            + (pending.edits + pending.structural).map(Entry.single)
+        // One more than fits is shown too: the button would take its place.
+        let folds = entries.count > Self.shown + 1
+        return Section {
+            ForEach(folds && !showsAll ? Array(entries.prefix(Self.shown)) : entries) { entry in
+                switch entry {
+                case .group(let group): groupRow(group, in: review)
+                case .single(let proposal): row(proposal)
                 }
             }
-            ForEach(pending.edits) { row($0) }
-            ForEach(pending.structural) { row($0) }
+            if folds {
+                Button(showsAll ? "Show Less" : "Show All \(entries.count)") {
+                    withAnimation(.snappy) { showsAll.toggle() }
+                }
+            }
         } header: {
             Label("Waiting for Review", systemImage: "sparkles")
         }
@@ -56,6 +69,25 @@ struct ReviewSection: View {
             Button("Delete", role: .destructive) { review.acceptGroup(group) }
         } message: { group in
             Text(ReviewQuestion.deletes(in: group)?.message ?? "")
+        }
+    }
+
+    private func groupRow(_ group: ProposalGroup, in review: MobileReview) -> some View {
+        DisclosureGroup {
+            ForEach(group.proposals) { row($0) }
+            // Named with its count: "Accept All" in the review
+            // means every hunk of one proposal.
+            Button("Accept All \(group.proposals.count) Changes", systemImage: "checkmark") {
+                accept(group)
+            }
+            // Red symbol and all: the role colours the words, and
+            // the list's tint was left on the symbol.
+            Button("Discard All", systemImage: "xmark", role: .destructive) {
+                review.discardGroup(group)
+            }
+            .tint(.red)
+        } label: {
+            ProposalGroupLabel(group: group)
         }
     }
 
