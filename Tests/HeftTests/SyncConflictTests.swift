@@ -198,6 +198,18 @@ struct SyncConflictTests {
         #expect(await watch.due([("a", print(1)), ("b", print(2))], now: start + 301) == ["a", "b"])
     }
 
+    @Test("The regular check asks about notes whose file did not change")
+    func everything() async throws {
+        let root = try vault("a\n")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let watch = SyncConflicts.Watch()
+        let tree = VaultScanner.scan(root: root)
+        #expect(await watch.collect(from: tree, in: root))
+        #expect(await !watch.collect(from: tree, in: root))
+        #expect(await watch.collect(from: tree, in: root, everything: true))
+        #expect(await watch.collect(paths: ["Day.md"], in: root))
+    }
+
     // MARK: - Accepting
 
     @Test("Accepting a proposal keeps a line captured after it was made", arguments: [true, false])

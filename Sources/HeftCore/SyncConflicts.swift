@@ -175,8 +175,11 @@ public enum SyncConflicts {
 
     /// Which notes to ask about on a scan. Asking costs about a millisecond a
     /// note and a scan follows every save, so only the notes whose file
-    /// changed are asked about, and all of them now and then: a version can
-    /// arrive after the file it lost to.
+    /// changed are asked about, and all of them now and then. Not enough on
+    /// its own: on the device whose version won, the file does not change at
+    /// all when the other arrives, so each app also asks about every note on
+    /// a clock of its own, `everything` here or `collect(paths:)` for those
+    /// iCloud has already flagged.
     ///
     /// An actor, so two scans close together do not both file the same version.
     public actor Watch {
@@ -199,12 +202,26 @@ public enum SyncConflicts {
         /// Collects what the scan that found `tree` gives reason to look at;
         /// true when it looked at something.
         @discardableResult
-        public func collect(from tree: VaultItem, in root: URL) -> Bool {
+        public func collect(from tree: VaultItem, in root: URL, everything: Bool = false) -> Bool {
             let notes = tree.flattened().filter { $0.isMarkdown && !$0.needsDownload }
-            let paths = due(notes.map { ($0.relativePath, $0.fingerprint) })
+            if everything { lastFull = nil }
+            return collect(paths: due(notes.map { ($0.relativePath, $0.fingerprint) }), in: root)
+        }
+
+        /// Asks about these notes, vault-relative, whatever their files say.
+        @discardableResult
+        public func collect(paths: [String], in root: URL) -> Bool {
+            let paths = Array(Set(paths).union(later))
             guard !paths.isEmpty else { return false }
             later = SyncConflicts.collect(among: paths, in: root)
             return true
+        }
+
+        /// Whether iCloud has set a version of the file at `url` aside, in
+        /// values read with `flagKey` among their keys.
+        public static let flagKey = URLResourceKey.ubiquitousItemHasUnresolvedConflictsKey
+        public static func isFlagged(_ values: URLResourceValues?) -> Bool {
+            values?.ubiquitousItemHasUnresolvedConflicts == true
         }
     }
 }

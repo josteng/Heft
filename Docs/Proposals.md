@@ -116,7 +116,10 @@ and a line the other side deleted looks just like one this side added.
 
 A version is marked resolved once its proposal is on disk, not once it is
 answered, or a second device would ask again. A note with an agent's proposal
-waiting is left for a later scan. `heft conflicts` lists them headlessly.
+waiting is left for a later scan. A scan asks only about notes whose file
+changed, which misses the device whose version won: its file never changes.
+So iOS adds the conflict flag to its minute's poll for newer versions, and the
+Mac asks about every note every two minutes. `heft conflicts` lists them headlessly.
 
 Accepting goes through `Proposal.proposedText`, for agents' proposals too: a
 line captured after the proposal was written is carried over with

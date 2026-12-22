@@ -189,6 +189,14 @@ final class MobileVault {
             self.downloadRetries = max(self.downloadRetries, 1)
             if self.isScanning { self.rescanAfterScan = true } else { self.refresh() }
         }
+        watcher?.conflicted = { [weak self] urls in
+            guard let self else { return }
+            let prefix = url.path.hasSuffix("/") ? url.path : url.path + "/"
+            let paths = urls.map(\.path).filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+            Task.detached(priority: .utility) { [conflictWatch = self.conflictWatch] in
+                if await conflictWatch.collect(paths: paths, in: url) { await self.review.refreshProposals() }
+            }
+        }
         watcher?.start()
     }
 

@@ -63,6 +63,7 @@ final class VaultSession: ObservableObject {
         openedAt = (HeftDefaults.shared.dictionary(forKey: openedAtKey) as? [String: Double] ?? [:])
             .mapValues(Date.init(timeIntervalSince1970:))
         reload()
+        conflictPoll = pollConflicts()
         // The replacements and pairing, shared with Heft on the iPhone and
         // iPad: what was changed there while the Mac was off first.
         takeTypingEdits()
@@ -109,6 +110,7 @@ final class VaultSession: ObservableObject {
     private var publishedTypingKey: String { "dev.stenglein.Heft.typing.published.\(root.path)" }
 
     deinit {
+        conflictPoll?.cancel()
         reloadTask?.cancel()
         watcher?.stop()
         if let contentChangeObserver {
@@ -308,6 +310,23 @@ final class VaultSession: ObservableObject {
     }
 
     private let conflictWatch = SyncConflicts.Watch()
+
+    /// Every note asked about now and then, for the conflict whose file
+    /// never changed here because this Mac's version won. About half a
+    /// second for a vault of seven hundred notes, so not after every save.
+    private func pollConflicts() -> Task<Void, Never> {
+        Task { [weak self, conflictWatch] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(120))
+                guard let self, let tree = self.tree else { continue }
+                let root = self.root
+                await Task.detached(priority: .utility) {
+                    await conflictWatch.collect(from: tree, in: root, everything: true)
+                }.value
+            }
+        }
+    }
+    private var conflictPoll: Task<Void, Never>?
 
     /// Hands the vault to Spotlight, off the reload's path.
     ///

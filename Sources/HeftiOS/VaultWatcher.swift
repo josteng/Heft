@@ -1,4 +1,5 @@
 import Foundation
+import HeftCore
 import UIKit
 
 /// Hears about notes changed on another device while Heft is open.
@@ -23,6 +24,10 @@ final class VaultWatcher: NSObject {
     private let root: URL
     private let notes: () -> [URL]
     private let changed: () -> Void
+    /// Notes iCloud holds a set-aside version of, which the poll finds on the
+    /// device whose version won: its file did not change, so nothing else
+    /// would ask.
+    var conflicted: ([URL]) -> Void = { _ in }
     private var presenter: Presenter?
     private var polling: Task<Void, Never>?
     private var pending: Task<Void, Never>?
@@ -69,13 +74,21 @@ final class VaultWatcher: NSObject {
     /// are fetched, and the vault rescanned once they can have arrived.
     private func check() async {
         let urls = notes()
-        let outdated = await Task.detached(priority: .utility) {
-            urls.filter { url in
+        // One question a note for both, so the second costs nothing.
+        let (outdated, flagged) = await Task.detached(priority: .utility) {
+            var outdated: [URL] = [], flagged: [URL] = []
+            for url in urls {
                 var fresh = url
                 fresh.removeAllCachedResourceValues()
-                return VaultWatcher.isOutdated(fresh)
+                let values = try? fresh.resourceValues(forKeys: [
+                    .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, SyncConflicts.Watch.flagKey,
+                ])
+                if VaultWatcher.isOutdated(values) { outdated.append(url) }
+                if SyncConflicts.Watch.isFlagged(values) { flagged.append(url) }
             }
+            return (outdated, flagged)
         }.value
+        if !flagged.isEmpty { conflicted(flagged) }
         guard !outdated.isEmpty else { return }
         for url in outdated { try? FileManager.default.startDownloadingUbiquitousItem(at: url) }
         rescanSoon(after: .seconds(3))
@@ -91,7 +104,11 @@ final class VaultWatcher: NSObject {
     }
 
     nonisolated static func isOutdated(_ url: URL) -> Bool {
-        guard let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
+        isOutdated(try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]))
+    }
+
+    nonisolated static func isOutdated(_ values: URLResourceValues?) -> Bool {
+        guard let values,
               values.isUbiquitousItem == true,
               let status = values.ubiquitousItemDownloadingStatus
         else { return false }
